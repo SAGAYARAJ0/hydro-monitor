@@ -1,5 +1,7 @@
-import { useMemo } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useTelemetryStore } from '../../store/useTelemetryStore';
+import { useSystemStore } from '../../store/useSystemStore';
+import { fetchDeviceInfo, fetchTelemetry } from '../../services/api';
 import { SensorCard } from '../../components/SensorCard';
 import {
   Thermometer, Wind, Droplets, Battery, Gauge, FlaskConical,
@@ -13,7 +15,35 @@ const getStatus = (val: number | undefined, min: number, max: number, critMin: n
 };
 
 export default function DashboardPage() {
-  const { latestData, history } = useTelemetryStore();
+  const { latestData, history, hydrateSnapshot } = useTelemetryStore();
+  const selectedDevice = useSystemStore((s) => s.selectedDevice);
+
+  useEffect(() => {
+    if (!selectedDevice) return;
+    let cancelled = false;
+
+    const loadInitial = async () => {
+      try {
+        const [info, hist] = await Promise.all([
+          fetchDeviceInfo(selectedDevice),
+          fetchTelemetry(selectedDevice, '1h', undefined, '5m', 200).catch(() => null),
+        ]);
+        if (cancelled) return;
+        const latest = info?.telemetry && typeof info.telemetry === 'object' ? info.telemetry : {};
+        const points = Array.isArray(hist?.data) ? hist.data : [];
+        if (Object.keys(latest).length > 0 || points.length > 0) {
+          hydrateSnapshot(selectedDevice, latest, points);
+        }
+      } catch {
+        // silent fallback if offline
+      }
+    };
+
+    loadInitial();
+    return () => {
+      cancelled = true;
+    };
+  }, [selectedDevice, hydrateSnapshot]);
 
   const g = (k1: string, k2: string) => latestData?.[k1] ?? latestData?.[k2];
 

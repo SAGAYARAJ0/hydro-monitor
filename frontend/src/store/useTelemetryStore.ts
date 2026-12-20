@@ -10,6 +10,11 @@ interface TelemetryStore {
   latestData: TelemetryData;
   history: TelemetryData[];
   updateSensor: (payload: { deviceId: string; sensor: string; value: number; timestamp: string }) => void;
+  hydrateSnapshot: (
+    deviceId: string,
+    latest: Record<string, number>,
+    points?: Array<{ timestamp: string; sensor: string; value: number }>
+  ) => void;
   reset: () => void;
 }
 
@@ -29,6 +34,27 @@ export const useTelemetryStore = create<TelemetryStore>((set) => ({
     return {
       latestData: updatedData,
       history: newHistory,
+    };
+  }),
+  hydrateSnapshot: (deviceId, latest, points = []) => set(() => {
+    const byTs: Record<string, TelemetryData> = {};
+    for (const pt of points) {
+      if (!byTs[pt.timestamp]) {
+        byTs[pt.timestamp] = { device: deviceId, timestamp: pt.timestamp };
+      }
+      byTs[pt.timestamp][pt.sensor] = pt.value;
+    }
+    const sortedHistory = Object.values(byTs)
+      .sort((a, b) => new Date(a.timestamp).getTime() - new Date(b.timestamp).getTime())
+      .slice(-120);
+
+    return {
+      latestData: {
+        device: deviceId,
+        timestamp: Date.now(),
+        ...latest,
+      },
+      history: sortedHistory,
     };
   }),
   reset: () => set({ latestData: { device: '', timestamp: Date.now() }, history: [] }),

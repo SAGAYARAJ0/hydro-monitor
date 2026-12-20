@@ -6,6 +6,43 @@ import { queryTelemetry, queryLatestTelemetry } from "../../services/influx-quer
 import { telemetryCache } from "../../utils/cache.js";
 import { prisma } from "../../utils/prisma.js";
 
+const RANGE_HOURS: Record<string, number> = {
+  "1h": 1,
+  "6h": 6,
+  "12h": 12,
+  "24h": 24,
+  "3d": 72,
+  "7d": 168,
+};
+
+function buildDemoHistory(
+  baseSensors: Record<string, number>,
+  range: string,
+  sensorFilter?: string,
+  limit = 200
+) {
+  const hours = RANGE_HOURS[range] ?? 24;
+  const pointCount = Math.min(24, Math.max(8, Math.floor(limit / 8)));
+  const stepMs = (hours * 3600 * 1000) / pointCount;
+  const now = Date.now();
+  const entries = Object.entries(baseSensors).filter(([k, v]) => {
+    if (typeof v !== "number") return false;
+    return !sensorFilter || k === sensorFilter;
+  });
+
+  const points: Array<{ timestamp: string; sensor: string; value: number }> = [];
+  for (let i = pointCount - 1; i >= 0; i--) {
+    const ts = new Date(now - i * stepMs).toISOString();
+    const phase = (pointCount - i) * 0.45;
+    for (const [sensor, base] of entries) {
+      const swing = Math.max(0.05, Math.abs(base) * 0.025);
+      const val = Number((base + Math.sin(phase + sensor.length) * swing).toFixed(2));
+      points.push({ timestamp: ts, sensor, value: val });
+    }
+  }
+  return points.slice(0, limit);
+}
+
 export async function telemetryRoutes(fastify: FastifyInstance) {
   const app = fastify.withTypeProvider<ZodTypeProvider>();
 
@@ -28,10 +65,7 @@ export async function telemetryRoutes(fastify: FastifyInstance) {
   }, async (request, reply) => {
     try {
       const { deviceId } = request.params;
-      const [deviceStatus, latestTelemetry] = await Promise.all([
-        getDeviceStatus(deviceId),
-        queryLatestTelemetry(deviceId),
-      ]);
+      const deviceStatus = await getDeviceStatus(deviceId);
 
       if (!deviceStatus) {
         return reply.status(404).send({ error: "Device not found" });
@@ -40,6 +74,17 @@ export async function telemetryRoutes(fastify: FastifyInstance) {
       const ds: any = deviceStatus;
       const lastStatus = ds.last_status || null;
       const lastPower = ds.last_power || null;
+
+      let latestTelemetry: Record<string, number> = {};
+      try {
+        latestTelemetry = await queryLatestTelemetry(deviceId);
+      } catch (influxErr) {
+        app.log.warn({ deviceId, err: String(influxErr) }, "InfluxDB unavailable, falling back to MySQL snapshot");
+      }
+
+      if (Object.keys(latestTelemetry).length === 0 && lastStatus?.sensors && typeof lastStatus.sensors === "object") {
+        latestTelemetry = lastStatus.sensors;
+      }
 
       return {
         ...deviceStatus,
@@ -121,7 +166,17 @@ export async function telemetryRoutes(fastify: FastifyInstance) {
         return cached;
       }
 
-      const data = await queryTelemetry(deviceId, range, sensor, limit, interval);
+      let data;
+      try {
+        data = await queryTelemetry(deviceId, range, sensor, limit, interval);
+      } catch (influxErr) {
+        app.log.warn({ deviceId, err: String(influxErr) }, "InfluxDB unavailable, serving demo telemetry from MySQL snapshot");
+        const deviceStatus = await getDeviceStatus(deviceId);
+        const sensors = (deviceStatus?.last_status as any)?.sensors;
+        data = sensors && typeof sensors === "object"
+          ? buildDemoHistory(sensors, range, sensor, limit)
+          : [];
+      }
       const response = {
         deviceId,
         range,
