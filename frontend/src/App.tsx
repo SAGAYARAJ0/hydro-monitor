@@ -2,6 +2,7 @@ import { BrowserRouter, Routes, Route, Navigate, Outlet } from 'react-router-dom
 import { AppLayout } from './components/layout/AppLayout';
 import { useAuthStore } from './store/useAuthStore';
 import DashboardPage from './features/dashboard/Dashboard';
+import AnalyticsDashboardPage from './features/analytics/AnalyticsDashboardPage';
 import DevicesPage from './features/devices/DevicesPage';
 import ControlsPage from './features/controls/ControlsPage';
 import ConfigurationPage from './features/configuration/ConfigurationPage';
@@ -27,6 +28,7 @@ export default function App() {
         <Route element={<AuthGuard />}>
           <Route element={<AppLayout />}>
             <Route path="/" element={<DashboardPage />} />
+            <Route path="/analytics" element={<AnalyticsDashboardPage />} />
             <Route path="/devices" element={<DevicesPage />} />
             <Route path="/controls" element={<ControlsPage />} />
             <Route path="/environment" element={<EnvironmentPage />} />

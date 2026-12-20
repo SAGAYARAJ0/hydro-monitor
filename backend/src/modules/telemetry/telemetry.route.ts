@@ -19,24 +19,35 @@ function buildDemoHistory(
   baseSensors: Record<string, number>,
   range: string,
   sensorFilter?: string,
-  limit = 200
+  limit = 200,
+  fromIso?: string,
+  toIso?: string
 ) {
+  const startMs = fromIso ? Date.parse(fromIso) : NaN;
+  const endMs = toIso ? Date.parse(toIso) : NaN;
+  const hasCustomWindow = Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs;
+
   const hours = RANGE_HOURS[range] ?? 24;
-  const pointCount = Math.min(24, Math.max(8, Math.floor(limit / 8)));
-  const stepMs = (hours * 3600 * 1000) / pointCount;
-  const now = Date.now();
+  const endTime = hasCustomWindow ? endMs : Date.now();
+  const spanMs = hasCustomWindow ? endMs - startMs : hours * 3600 * 1000;
+
   const entries = Object.entries(baseSensors).filter(([k, v]) => {
     if (typeof v !== "number") return false;
     return !sensorFilter || k === sensorFilter;
   });
 
+  const maxPointsPerSeries = Math.max(8, Math.floor(limit / Math.max(1, entries.length)));
+  const pointCount = Math.min(36, maxPointsPerSeries);
+  const stepMs = spanMs / Math.max(1, pointCount - 1);
+
   const points: Array<{ timestamp: string; sensor: string; value: number }> = [];
-  for (let i = pointCount - 1; i >= 0; i--) {
-    const ts = new Date(now - i * stepMs).toISOString();
-    const phase = (pointCount - i) * 0.45;
+  for (let i = 0; i < pointCount; i++) {
+    const ts = new Date(endTime - (pointCount - 1 - i) * stepMs).toISOString();
+    const phase = i * 0.45 + (hasCustomWindow ? startMs / 100000 : 0);
     for (const [sensor, base] of entries) {
-      const swing = Math.max(0.05, Math.abs(base) * 0.025);
-      const val = Number((base + Math.sin(phase + sensor.length) * swing).toFixed(2));
+      const swing = Math.max(0.15, Math.abs(base) * 0.06);
+      const wave = Math.sin(phase + sensor.length) * swing + Math.cos(phase * 0.5 + i) * (swing * 0.35);
+      const val = Number(Math.max(0, base + wave).toFixed(2));
       points.push({ timestamp: ts, sensor, value: val });
     }
   }
@@ -146,19 +157,21 @@ export async function telemetryRoutes(fastify: FastifyInstance) {
         sensor: z.string().optional(),
         limit: z.string().optional(),
         interval: z.string().optional(),
+        from: z.string().optional(),
+        to: z.string().optional(),
       }),
     },
   }, async (request, reply) => {
     try {
       const { deviceId } = request.params;
-      const { range: queryRange, sensor, limit: queryLimit, interval: queryInterval } = request.query;
+      const { range: queryRange, sensor, limit: queryLimit, interval: queryInterval, from, to } = request.query;
 
       const allowedRanges = ['1h', '6h', '12h', '24h', '3d', '7d'];
       const range = allowedRanges.includes(queryRange || '') ? queryRange! : '24h';
       const limit = Math.min(Number(queryLimit) || 200, 500);
       const interval = queryInterval || '1m';
 
-      const cacheKey = `${deviceId}_${range}_${sensor || 'all'}_${limit}_${interval}`;
+      const cacheKey = `${deviceId}_${range}_${sensor || 'all'}_${limit}_${interval}_${from || ''}_${to || ''}`;
       const cached = telemetryCache.get(cacheKey);
 
       if (cached) {
@@ -174,7 +187,7 @@ export async function telemetryRoutes(fastify: FastifyInstance) {
         const deviceStatus = await getDeviceStatus(deviceId);
         const sensors = (deviceStatus?.last_status as any)?.sensors;
         data = sensors && typeof sensors === "object"
-          ? buildDemoHistory(sensors, range, sensor, limit)
+          ? buildDemoHistory(sensors, range, sensor, limit, from, to)
           : [];
       }
       const response = {

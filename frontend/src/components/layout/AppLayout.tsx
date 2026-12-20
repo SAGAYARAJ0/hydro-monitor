@@ -2,6 +2,7 @@ import { useState, useRef } from 'react';
 import { Outlet, NavLink, useNavigate } from 'react-router-dom';
 import {
   LayoutDashboard,
+  BarChart3,
   Server,
   Settings,
   Activity,
@@ -40,6 +41,7 @@ export function AppLayout() {
 
   const navItems = [
     { path: '/', label: 'Dashboard', icon: LayoutDashboard },
+    { path: '/analytics', label: 'Analytics Dashboard', icon: BarChart3 },
     { path: '/devices', label: 'Devices', icon: Server },
     { path: '/controls', label: 'Water Controls', icon: Droplets },
     { path: '/environment', label: 'Environment', icon: ThermometerSun },

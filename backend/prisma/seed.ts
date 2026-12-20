@@ -7,12 +7,13 @@ async function main() {
   const node1Sensors = {
     water_temperature: 22.4,
     air_temperature: 25.8,
-    air_humidity: 62.5,
+    air_humidity: 66.5,
     water_level: 78.0,
     water_ec: 1.85,
     water_ph: 6.05,
     power_battery: 12.6,
     air_pressure: 1013.2,
+    light_intensity: 54.0,
   };
 
   const node2Sensors = {
@@ -24,6 +25,7 @@ async function main() {
     water_ph: 5.9,
     power_battery: 12.2,
     air_pressure: 1012.8,
+    light_intensity: 46.5,
   };
 
   await prisma.device.upsert({

@@ -75,10 +75,14 @@ export const fetchTelemetry = (
   range = '24h',
   sensor?: string,
   interval = '1m',
-  limit = 200
+  limit = 200,
+  from?: string,
+  to?: string
 ) => {
   const params = new URLSearchParams({ range, interval, limit: String(limit) });
   if (sensor) params.set('sensor', sensor);
+  if (from) params.set('from', from);
+  if (to) params.set('to', to);
   return request<any>(`/api/devices/${deviceId}/telemetry?${params}`);
 };
 
