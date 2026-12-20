@@ -55,7 +55,8 @@ let messageCount = 0
 export async function initMqtt() {
   if (client) return client
 
-  const url = `mqtts://${env.MQTT_BROKER}:${env.MQTT_PORT}`
+  const protocol = env.MQTT_PORT === 8883 ? 'mqtts' : 'mqtt'
+  const url = `${protocol}://${env.MQTT_BROKER}:${env.MQTT_PORT}`
   const clientId = `hydro-api-${Math.random().toString(16).slice(2, 10)}`
 
   logger.info({ url, clientId }, 'REFACTORED MQTT SERVICE VERSION 2.1 - STARTING')

@@ -3,7 +3,7 @@ generator client {
 }
 
 datasource db {
-  provider = "postgresql"
+  provider = "mysql"
 }
 
 model User {
@@ -51,17 +51,17 @@ model SystemConfig {
   device_name         String   @unique @default("__global__")
   test_cmds           Boolean  @default(false)
   telegram_enabled    Boolean  @default(false)
-  telegram_botToken   String?
+  telegram_botToken   String?  @db.Text
   telegram_chatId     String?
   discord_enabled     Boolean  @default(false)
-  discord_webhookUrl  String?
+  discord_webhookUrl  String?  @db.Text
 }
 
 model ActuationLog {
   id         Int      @id @default(autoincrement())
   deviceId   Int
   action     String
-  payload    String
+  payload    String   @db.Text
   created_at DateTime @default(now())
   device     Device   @relation(fields: [deviceId], references: [id])
 }
@@ -70,7 +70,7 @@ model SystemAlert {
   id         Int      @id @default(autoincrement())
   device_id  String
   type       String
-  message    String
+  message    String   @db.Text
   resolved   Boolean  @default(false)
   created_at DateTime @default(now())
 }
